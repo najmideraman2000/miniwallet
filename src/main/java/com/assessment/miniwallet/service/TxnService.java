@@ -1,7 +1,6 @@
 package com.assessment.miniwallet.service;
 
 import com.assessment.miniwallet.dto.TransactionResponse;
-import com.assessment.miniwallet.dto.UserResponse;
 import com.assessment.miniwallet.entity.TxnHistory;
 import com.assessment.miniwallet.entity.User;
 import com.assessment.miniwallet.entity.TxnMaster;
@@ -22,6 +21,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Core financial engine responsible for processing wallet transactions.
+ * Manages balance updates, peer-to-peer transfers, and ledger maintenance.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -31,36 +34,24 @@ public class TxnService {
     private final TxnMasterRepository txnMasterRepository;
     private final TxnHistoryRepository txnHistoryRepository;
 
-    @Transactional
-    public UserResponse createUser(String id, String name, String email) {
-        log.info("Creating new user with email: {}", email);
-
-        if (userRepository.existsById(id)) {
-            log.warn("Attempted to create user with duplicate ID: {}", id);
-            throw new IllegalArgumentException("User ID already exists.");
-        }
-
-        if (userRepository.existsByEmail(email)) {
-            log.warn("Attempted to create user with duplicate email: {}", email);
-            throw new IllegalArgumentException("Email is already registered.");
-        }
-
-        User newUser = User.builder()
-                .id(id)
-                .name(name)
-                .email(email)
-                .balance(BigDecimal.ZERO)
-                .build();
-
-        User savedUser = userRepository.save(newUser);
-
-        return new UserResponse(savedUser.getId(), savedUser.getName(), savedUser.getEmail(), savedUser.getBalance());
-    }
-
+    /**
+     * Retrieves the current balance for a validated user.
+     *
+     * @param userId The ID of the user.
+     * @return The user's current wallet balance.
+     * @throws EntityNotFoundException if the user does not exist.
+     */
     public BigDecimal getBalance(String userId) {
         return getUser(userId).getBalance();
     }
 
+    /**
+     * Adds funds to a user's wallet and records a top-up transaction.
+     *
+     * @param userId The ID of the account receiving the funds.
+     * @param amount The value to be added.
+     * @return A transaction receipt.
+     */
     @Transactional
     public TransactionResponse credit(String userId, BigDecimal amount) {
         log.info("Initiating CREDIT for userId: {}, amount: {}", userId, amount);
@@ -92,6 +83,15 @@ public class TxnService {
         return mapToResponseDto(savedTxn);
     }
 
+    /**
+     * Deducts funds from a user's wallet for a payment, verifying sufficient balance first.
+     *
+     * @param userId The ID of the account being debited.
+     * @param amount The value to be deducted.
+     * @return A transaction receipt.
+     * @throws InsufficientFundsException if the user's balance is lower than the requested amount.
+     */
+    // Adding noRollbackFor so we still save the FAILED transaction record to the DB
     @Transactional(noRollbackFor = InsufficientFundsException.class)
     public TransactionResponse debit(String userId, BigDecimal amount) {
         log.info("Initiating DEBIT for userId: {}, amount: {}", userId, amount);
@@ -128,6 +128,15 @@ public class TxnService {
         return mapToResponseDto(savedTxn);
     }
 
+    /**
+     * Safely moves funds between two users, ensuring atomicity of the debit and credit operations.
+     *
+     * @param sourceUserId      The ID of the user sending the funds.
+     * @param destinationUserId The ID of the user receiving the funds.
+     * @param amount            The transfer amount.
+     * @return A transaction receipt.
+     * @throws InsufficientFundsException if the source user lacks the required balance.
+     */
     @Transactional(noRollbackFor = InsufficientFundsException.class)
     public TransactionResponse transfer(String sourceUserId, String destinationUserId, BigDecimal amount) {
         log.info("Initiating TRANSFER from userId: {} to userId: {}, amount: {}", sourceUserId, destinationUserId, amount);
@@ -167,6 +176,10 @@ public class TxnService {
         return mapToResponseDto(savedTxn);
     }
 
+    /**
+     * Batch job method to move finalized transactions from the active master table
+     * to the history table for performance optimization.
+     */
     @Transactional
     public void archiveCompletedTransactions() {
         log.info("Starting batch archive of completed transactions...");
@@ -181,14 +194,23 @@ public class TxnService {
                 .map(this::mapToHistoryRecord)
                 .toList();
 
+        // Move to history table and delete from active table to keep queries fast
         txnHistoryRepository.saveAll(historyRecords);
         txnMasterRepository.deleteAllInBatch(completedTransactions);
         log.info("Successfully archived {} transactions.", historyRecords.size());
     }
 
+    /**
+     * Builds a complete chronological history of a user's transactions by
+     * merging active records with archived records.
+     *
+     * @param userId The ID of the user requesting their ledger.
+     * @return A list of transaction responses, sorted from newest to oldest.
+     */
     public List<TransactionResponse> getTransactionHistory(String userId) {
         log.debug("Fetching combined transaction history for userId: {}", userId);
 
+        // Fetching from both active and archived tables
         List<TxnMaster> activeTxns = txnMasterRepository.findByUserIdOrderByTimestampDesc(userId);
         List<TxnHistory> archivedTxns = txnHistoryRepository.findByUserIdOrderByTimestampDesc(userId);
 
@@ -197,6 +219,7 @@ public class TxnService {
         activeTxns.forEach(txn -> combinedHistory.add(mapToResponseDto(txn)));
         archivedTxns.forEach(txn -> combinedHistory.add(mapToResponseDto(txn)));
 
+        // Re-sort here since combined two separate lists
         combinedHistory.sort(java.util.Comparator.comparing(TransactionResponse::timestamp).reversed());
 
         return combinedHistory;
@@ -233,6 +256,8 @@ public class TxnService {
             User destination) {
 
         Long sequenceValue = txnMasterRepository.getNextReferenceSequence();
+
+        // Generating reference number format: YYMMDDHHMM + 8 digit sequence
         java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("yyMMddHHmm");
         String datePrefix = LocalDateTime.now().format(formatter);
         String referenceNumber = datePrefix + String.format("%08d", sequenceValue);

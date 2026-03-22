@@ -64,6 +64,35 @@
       }
     },
     {
+      "name": "2.5 Update User A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "http://localhost:8080/api/wallet/update-user",
+          "protocol": "http",
+          "host": [
+            "localhost"
+          ],
+          "port": "8080",
+          "path": [
+            "api",
+            "wallet",
+            "update-user"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"NAJMI-001\",\n  \"name\": \"Najmi Pro\",\n  \"email\": \"najmi.pro@example.com\"\n}"
+        }
+      }
+    },
+    {
       "name": "3. Top-Up User A",
       "request": {
         "method": "POST",
