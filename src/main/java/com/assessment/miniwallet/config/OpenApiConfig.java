@@ -16,7 +16,7 @@ public class OpenApiConfig {
                         .title("Mini Wallet API")
                         .description("RESTful API documentation for Mini Wallet. " +
                                 "Includes functionalities for creating users, checking balances, top-ups, and peer-to-peer transfers.")
-                        .version("v0.0.1")
+                        .version("v1.0.1")
                         .contact(new Contact()
                                 .name("Najmi Deraman")
                                 .email("najmideraman2000@gmail.com")));

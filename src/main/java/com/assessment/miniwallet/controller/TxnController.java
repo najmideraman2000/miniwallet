@@ -18,12 +18,6 @@ public class TxnController {
 
     private final TxnService txnService;
 
-    @PostMapping("/user")
-    public ResponseEntity<UserResponse> createUser(@RequestBody UserRequest request) {
-        log.info("Received request to create user: {}", request.email());
-        return ResponseEntity.ok(txnService.createUser(request.id(), request.name(), request.email()));
-    }
-
     @GetMapping("/{userId}/balance")
     public ResponseEntity<BigDecimal> getBalance(@PathVariable String userId) {
         log.info("Received request to fetch balance for userId: {}", userId);
