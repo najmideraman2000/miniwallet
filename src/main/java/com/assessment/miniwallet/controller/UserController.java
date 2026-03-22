@@ -7,9 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.math.BigDecimal;
-import java.util.List;
-
 @Slf4j
 @RestController
 @RequestMapping("/api/wallet")
@@ -22,5 +19,11 @@ public class UserController {
     public ResponseEntity<UserResponse> createUser(@RequestBody UserRequest request) {
         log.info("Received request to create user: {}", request.email());
         return ResponseEntity.ok(userService.createUser(request.id(), request.name(), request.email()));
+    }
+
+    @PutMapping("/update-user")
+    public ResponseEntity<UserResponse> updateUser(@RequestBody UserRequest request) {
+        log.info("Received request to update user: {}", request.email());
+        return ResponseEntity.ok(userService.updateUser(request.id(), request.name(), request.email()));
     }
 }
